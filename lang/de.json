@@ -1,0 +1,19 @@
+{
+    "Account": "Konto",
+    "Allow": "Erlauben",
+    "An application wants to access your account": "Eine Anwendung möchte auf dein Konto zugreifen",
+    "Application": "Anwendung",
+    "Authorization failed": "Autorisierung fehlgeschlagen",
+    "Authorize access": "Zugriff erlauben",
+    "Deny": "Ablehnen",
+    "If you allow this, the application gets a token with all of your rights on this instance. Only allow it if you started this login yourself and trust the address above.": "Wenn du das erlaubst, bekommt die Anwendung einen Token mit all deinen Rechten auf dieser Instanz. Erlaube es nur, wenn du diese Anmeldung selbst gestartet hast und der Adresse oben vertraust.",
+    "Instance": "Instanz",
+    "Invalid client_id or redirect_uri.": "Ungültige client_id oder redirect_uri.",
+    "stated by the application itself": "Angabe der Anwendung selbst",
+    "The authorization code is invalid or has expired.": "Der Autorisierungscode ist ungültig oder abgelaufen.",
+    "The client_id does not match.": "Die client_id passt nicht.",
+    "The code_verifier is invalid.": "Der code_verifier ist ungültig.",
+    "The redirect URI is not allowed.": "Die Weiterleitungs URI ist nicht erlaubt.",
+    "The redirect_uri does not match.": "Die redirect_uri passt nicht.",
+    "This authorization request is invalid": "Diese Autorisierungsanfrage ist ungültig"
+}

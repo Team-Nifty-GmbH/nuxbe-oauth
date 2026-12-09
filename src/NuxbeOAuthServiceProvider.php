@@ -17,6 +17,7 @@ class NuxbeOAuthServiceProvider extends ServiceProvider
     {
         $this->loadRoutesFrom(__DIR__.'/../routes/oauth.php');
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'nuxbe-oauth');
+        $this->loadJsonTranslationsFrom(__DIR__.'/../lang');
 
         $this->publishes([
             __DIR__.'/../config/nuxbe-oauth.php' => config_path('nuxbe-oauth.php'),
