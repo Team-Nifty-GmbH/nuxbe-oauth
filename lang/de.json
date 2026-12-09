@@ -3,7 +3,7 @@
     "Allow": "Erlauben",
     "An application wants to access your account": "Eine Anwendung möchte auf dein Konto zugreifen",
     "Application": "Anwendung",
-    "Authorization failed": "Anmeldung fehlgeschlagen",
+    "Authorization failed": "Autorisierung fehlgeschlagen",
     "Authorize access": "Zugriff erlauben",
     "Deny": "Ablehnen",
     "If you allow this, the application gets a token with all of your rights on this instance. Only allow it if you started this login yourself and trust the address above.": "Wenn du das erlaubst, bekommt die Anwendung einen Token mit all deinen Rechten auf dieser Instanz. Erlaube es nur, wenn du diese Anmeldung selbst gestartet hast und der Adresse oben vertraust.",
