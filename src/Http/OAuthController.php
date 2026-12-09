@@ -9,9 +9,10 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Validator;
 use TeamNiftyGmbH\NuxbeOAuth\AuthorizationCode;
 use TeamNiftyGmbH\NuxbeOAuth\ClientValidator;
+use TeamNiftyGmbH\NuxbeOAuth\PendingRequest;
 use TeamNiftyGmbH\NuxbeOAuth\PkceValidator;
 
 class OAuthController extends Controller
@@ -60,17 +61,17 @@ class OAuthController extends Controller
             'client_name' => 'nullable|string|max:255',
         ]);
 
-        $redirectUri = $validated['redirect_uris'][0];
-
-        if (! ClientValidator::isSchemeAllowed($redirectUri)) {
-            return response()->json([
-                'error' => 'invalid_redirect_uri',
-                'error_description' => __('The redirect URI scheme is not allowed.'),
-                'allowed_schemes' => ClientValidator::getAllowedSchemes(),
-            ], 400);
+        foreach ($validated['redirect_uris'] as $redirectUri) {
+            if (! ClientValidator::isValidRedirectUri($redirectUri)) {
+                return response()->json([
+                    'error' => 'invalid_redirect_uri',
+                    'error_description' => __('The redirect URI is not allowed.'),
+                    'allowed_schemes' => ClientValidator::getAllowedSchemes(),
+                ], 400);
+            }
         }
 
-        $clientId = ClientValidator::clientIdFromUri($redirectUri);
+        $clientId = ClientValidator::clientIdFromUri($validated['redirect_uris'][0]);
         ClientValidator::rememberName($clientId, $validated['client_name'] ?? null);
 
         return response()->json([
@@ -89,32 +90,31 @@ class OAuthController extends Controller
     public function authorize(Request $request): RedirectResponse|Response
     {
         $params = $this->authorizationParams($request);
+        $user = $request->user(config('nuxbe-oauth.guard'));
 
-        if (! $request->user()) {
-            session(['oauth_pending' => $request->query()]);
+        if (! $user) {
+            PendingRequest::put($request->query());
 
             return redirect()->route('login');
         }
 
+        PendingRequest::forget();
+
         if (ClientValidator::isLoopback($params['redirect_uri'])) {
-            return $this->issueCode($request->user(), $params);
+            return $this->issueCode($user, $params);
         }
 
-        $user = $request->user();
         $scheme = parse_url($params['redirect_uri'], PHP_URL_SCHEME);
         $host = parse_url($params['redirect_uri'], PHP_URL_HOST);
         $port = parse_url($params['redirect_uri'], PHP_URL_PORT);
 
-        return response()
-            ->view('nuxbe-oauth::consent', [
-                'params' => $params,
-                'clientName' => $params['client_name'],
-                'target' => $scheme.'://'.$host.($port ? ':'.$port : ''),
-                'userLabel' => collect([$user->name ?? null, $user->email ?? null])->filter()->implode(' · ')
-                    ?: (string) $user->getAuthIdentifier(),
-            ])
-            ->header('X-Frame-Options', 'DENY')
-            ->header('Content-Security-Policy', "frame-ancestors 'none'");
+        return $this->noFraming(response()->view('nuxbe-oauth::consent', [
+            'params' => $params,
+            'clientName' => $params['client_name'],
+            'target' => $scheme.'://'.$host.($port ? ':'.$port : ''),
+            'userLabel' => collect([$user->name ?? null, $user->email ?? null])->filter()->implode(' · ')
+                ?: (string) $user->getAuthIdentifier(),
+        ]));
     }
 
     /**
@@ -123,9 +123,14 @@ class OAuthController extends Controller
      */
     public function approve(Request $request): RedirectResponse
     {
-        abort_unless((bool) $request->user(), 401);
-
         $params = $this->authorizationParams($request);
+        $user = $request->user(config('nuxbe-oauth.guard'));
+
+        if (! $user) {
+            PendingRequest::put($params);
+
+            return redirect()->route('login');
+        }
 
         if ($request->input('decision') !== 'allow') {
             return redirect($this->redirectUrl($params['redirect_uri'], [
@@ -134,7 +139,7 @@ class OAuthController extends Controller
             ]));
         }
 
-        return $this->issueCode($request->user(), $params);
+        return $this->issueCode($user, $params);
     }
 
     /**
@@ -145,9 +150,9 @@ class OAuthController extends Controller
         $validated = $request->validate([
             'grant_type' => 'required|in:authorization_code',
             'code' => 'required|string',
-            'redirect_uri' => 'required|string',
+            'redirect_uri' => 'required|string|max:'.ClientValidator::REDIRECT_URI_MAX_LENGTH,
             'client_id' => 'required|string',
-            'code_verifier' => 'required|string',
+            'code_verifier' => ['required', 'string', 'regex:'.PkceValidator::VERIFIER_PATTERN],
         ]);
 
         $codeData = AuthorizationCode::consume($validated['code']);
@@ -168,40 +173,58 @@ class OAuthController extends Controller
             return $this->invalidGrant(__('The code_verifier is invalid.'));
         }
 
-        $name = filled($codeData['client_name'] ?? null)
-            ? 'oauth: '.Str::limit($codeData['client_name'], 100, '')
-            : 'mcp-oauth';
+        $clientName = ClientValidator::sanitizeName($codeData['client_name'] ?? null);
+        $token = $codeData['user']->createToken($clientName ? 'oauth: '.$clientName : 'mcp-oauth', ['*']);
 
-        $token = $codeData['user']->createToken($name, ['*']);
-
-        return response()->json([
-            'access_token' => $token->plainTextToken,
-            'token_type' => 'Bearer',
-        ]);
+        return response()
+            ->json([
+                'access_token' => $token->plainTextToken,
+                'token_type' => 'Bearer',
+            ])
+            ->header('Cache-Control', 'no-store');
     }
 
     protected function authorizationParams(Request $request): array
     {
-        $validated = $request->validate([
+        $validator = Validator::make($request->all(), [
             'client_id' => 'required|string',
-            'redirect_uri' => 'required|string',
+            'redirect_uri' => 'required|string|max:'.ClientValidator::REDIRECT_URI_MAX_LENGTH,
             'response_type' => 'required|in:code',
-            'code_challenge' => 'required|string',
+            'code_challenge' => ['required', 'string', 'regex:'.PkceValidator::CHALLENGE_PATTERN],
             'code_challenge_method' => 'required|in:S256',
-            'state' => 'nullable|string',
+            'state' => 'nullable|string|max:2048',
         ]);
 
-        // Never redirect to a URI that failed validation (RFC 6749 4.1.2.1): that would be an open redirect.
+        // Browsers get a page, never a redirect: not back to the referrer, and never to a
+        // redirect URI that failed validation (RFC 6749 4.1.2.1).
+        if ($validator->fails()) {
+            $this->fail($validator->errors()->first());
+        }
+
+        $validated = $validator->validated();
+
         if (! ClientValidator::validate($validated['client_id'], $validated['redirect_uri'])) {
-            throw new HttpResponseException(response()->json([
-                'error' => 'invalid_request',
-                'error_description' => __('Invalid client_id or redirect_uri.'),
-            ], 400));
+            $this->fail(__('Invalid client_id or redirect_uri.'));
         }
 
         $validated['client_name'] = ClientValidator::name($validated['client_id']);
 
         return $validated;
+    }
+
+    protected function fail(string $description): never
+    {
+        throw new HttpResponseException($this->noFraming(response()->view('nuxbe-oauth::error', [
+            'error' => 'invalid_request',
+            'description' => $description,
+        ], 400)));
+    }
+
+    protected function noFraming(Response $response): Response
+    {
+        return $response
+            ->header('X-Frame-Options', 'DENY')
+            ->header('Content-Security-Policy', "frame-ancestors 'none'");
     }
 
     protected function issueCode(Authenticatable $user, array $params): RedirectResponse
@@ -220,6 +243,8 @@ class OAuthController extends Controller
 
     protected function invalidGrant(string $description): JsonResponse
     {
-        return response()->json(['error' => 'invalid_grant', 'error_description' => $description], 400);
+        return response()
+            ->json(['error' => 'invalid_grant', 'error_description' => $description], 400)
+            ->header('Cache-Control', 'no-store');
     }
 }

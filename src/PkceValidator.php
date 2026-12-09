@@ -4,6 +4,12 @@ namespace TeamNiftyGmbH\NuxbeOAuth;
 
 class PkceValidator
 {
+    /** RFC 7636 4.1: 43 to 128 unreserved characters. */
+    public const VERIFIER_PATTERN = '/^[A-Za-z0-9\-._~]{43,128}\z/';
+
+    /** BASE64URL of a SHA-256 hash without padding: always 43 characters. */
+    public const CHALLENGE_PATTERN = '/^[A-Za-z0-9_-]{43}\z/';
+
     /**
      * Verify that a code verifier matches a code challenge (S256 method).
      */

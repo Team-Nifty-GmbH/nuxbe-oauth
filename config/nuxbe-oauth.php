@@ -8,4 +8,10 @@ return [
      * are approved without asking.
      */
     'custom_schemes' => ['claude', 'cursor', 'vscode', 'obsidian'],
+
+    /*
+     * Session guard of the browser login. Pinned so that a host whose default guard also
+     * accepts bearer tokens (Sanctum) cannot trade an existing token for a new one.
+     */
+    'guard' => 'web',
 ];
