@@ -75,7 +75,7 @@ The browser login is read from the session guard in `nuxbe-oauth.guard` (default
 
 A user who is not logged in is sent to the `login` route, also when the consent form is posted after the login ended. The request is kept in the session for ten minutes and becomes `url.intended` on the `Login` event, so a login screen that redirects to the intended URL (as Flux ERP does) continues the authorization afterwards.
 
-The consent screen is a standalone Blade view, `nuxbe-oauth::consent`. Its texts go through `__()`, and it can be replaced by publishing a view to `resources/views/vendor/nuxbe-oauth/consent.blade.php`.
+The consent screen is a standalone Blade view, `nuxbe-oauth::consent`. Its texts go through `__()` and ship with a German translation (`lang/de.json`), and it can be replaced by publishing a view to `resources/views/vendor/nuxbe-oauth/consent.blade.php`.
 
 ## Configuration
 
