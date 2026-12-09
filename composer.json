@@ -1,0 +1,54 @@
+{
+    "name": "team-nifty-gmbh/nuxbe-oauth",
+    "description": "OAuth 2.1 authorization server with PKCE for native and MCP clients of Flux ERP instances",
+    "type": "library",
+    "license": "MIT",
+    "homepage": "https://github.com/Team-Nifty-GmbH/nuxbe-oauth",
+    "autoload": {
+        "psr-4": {
+            "TeamNiftyGmbH\\NuxbeOAuth\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "TeamNiftyGmbH\\NuxbeOAuth\\Tests\\": "tests/"
+        }
+    },
+    "authors": [
+        {
+            "name": "Team Nifty GmbH",
+            "email": "dev@team-nifty.com"
+        }
+    ],
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "require": {
+        "php": "^8.4",
+        "laravel/framework": "^13.23",
+        "laravel/sanctum": "^4.3"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.25",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^5.0"
+    },
+    "scripts": {
+        "test": "./vendor/bin/pest",
+        "lint": "./vendor/bin/pint --test",
+        "format": "./vendor/bin/pint"
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "php-http/discovery": true
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "TeamNiftyGmbH\\NuxbeOAuth\\NuxbeOAuthServiceProvider"
+            ]
+        }
+    }
+}
