@@ -61,7 +61,7 @@ Codes are valid for five minutes, can be used once (also under concurrent reques
 
 ### Redirect URIs
 
-Only URIs that every parser reads the same way are accepted, at registration and on every authorization request: at most 2048 characters, no backslash, whitespace, control characters, userinfo or fragment, and for `http`/`https` a host made of letters, digits, dots and hyphens, or `[::1]`. Every entry of `redirect_uris` is checked.
+Only URIs that every parser reads the same way are accepted, at registration and on every authorization request: at most 2048 characters, no backslash, whitespace, control characters, userinfo or fragment, a host made of letters, digits, dots and hyphens (or `[::1]`) for `https`, and a non empty host for custom schemes. Plain `http` is only accepted for loopback (`127.0.0.1`, `[::1]`, `localhost`). Every entry of `redirect_uris` is checked.
 
 ## When the user is asked
 

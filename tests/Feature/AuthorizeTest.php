@@ -66,7 +66,6 @@ test('non loopback redirect shows consent and issues no code on GET', function (
 })->with([
     'https' => ['https://app.example.com/callback', 'https://app.example.com'],
     'custom scheme' => ['claude://oauth/callback', 'claude://oauth'],
-    'remote http' => ['http://127.0.0.1.example.com/callback', 'http://127.0.0.1.example.com'],
 ]);
 
 test('consent shows the registered client name', function (): void {
@@ -159,6 +158,10 @@ test('redirect uris that parsers read differently are refused', function (string
     'newline' => "https://example.com/cb\n",
     'odd host' => 'https://exa_mple.com/cb',
     'no host' => 'http:///cb',
+    'remote http' => 'http://example.com/cb',
+    'http on a loopback lookalike' => 'http://127.0.0.1.example.com/cb',
+    'custom scheme without host' => 'claude:foo',
+    'custom scheme with empty host' => 'claude:///cb',
     'too long' => 'https://example.com/'.str_repeat('a', 2048),
 ]);
 
@@ -200,7 +203,7 @@ test('malformed parameters render an error page instead of redirecting', functio
     'challenge with padding' => [['code_challenge' => str_repeat('a', 42).'=']],
     'plain method' => [['code_challenge_method' => 'plain']],
     'token response type' => [['response_type' => 'token']],
-    'state too long' => [['state' => str_repeat('s', 513)]],
+    'state too long' => [['state' => str_repeat('s', 2049)]],
     'missing client' => [['client_id' => null]],
 ]);
 
@@ -220,4 +223,14 @@ test('a logged in authorize clears an older pending request', function (): void 
     $this->actingAs($this->user)->get('/oauth/authorize?'.http_build_query(authorizeParams('http://127.0.0.1:53682/callback')));
 
     expect(session()->has('oauth_pending'))->toBeFalse();
+});
+
+test('state up to 2048 characters is passed through', function (): void {
+    $state = str_repeat('s', 2048);
+
+    $location = $this->actingAs($this->user)
+        ->get('/oauth/authorize?'.http_build_query(authorizeParams('http://127.0.0.1:53682/callback', ['state' => $state])))
+        ->headers->get('Location');
+
+    expect(queryOf($location)['state'])->toBe($state);
 });

@@ -77,6 +77,14 @@ test('verifier format is enforced', function (string $verifier): void {
     ($this->exchange)(['code_verifier' => $verifier])->assertUnprocessable();
 })->with(['short' => str_repeat('a', 42), 'long' => str_repeat('a', 129), 'bad char' => str_repeat('a', 42).'+']);
 
+// Input trimming middleware strips a trailing newline before validation, so the anchors are checked directly.
+test('pkce patterns do not accept a trailing newline', function (): void {
+    expect(preg_match(PkceValidator::VERIFIER_PATTERN, str_repeat('a', 43)))->toBe(1)
+        ->and(preg_match(PkceValidator::VERIFIER_PATTERN, str_repeat('a', 43)."\n"))->toBe(0)
+        ->and(preg_match(PkceValidator::CHALLENGE_PATTERN, str_repeat('a', 43)))->toBe(1)
+        ->and(preg_match(PkceValidator::CHALLENGE_PATTERN, str_repeat('a', 43)."\n"))->toBe(0);
+});
+
 test('the token name is sanitized', function (): void {
     $code = AuthorizationCode::create($this->user, [
         'client_id' => $this->clientId,

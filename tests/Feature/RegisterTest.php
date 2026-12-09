@@ -29,6 +29,8 @@ test('rejects a disallowed redirect scheme', function (string $uri): void {
     'http://evil.com\\@localhost:8080/',
     'https://evil.com\\@example.com/cb',
     'https://example.com/cb#fragment',
+    'http://example.com/cb',
+    'claude:foo',
 ]);
 
 test('every redirect uri is validated', function (): void {

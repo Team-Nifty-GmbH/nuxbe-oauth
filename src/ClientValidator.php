@@ -53,13 +53,18 @@ class ClientValidator
             return false;
         }
 
-        if (in_array($parts['scheme'], ['http', 'https'], true)) {
-            $host = $parts['host'] ?? '';
+        $host = $parts['host'] ?? '';
 
-            return $host === '[::1]' || preg_match('/^[a-z0-9.-]+$/i', $host) === 1;
+        if (! in_array($parts['scheme'], ['http', 'https'], true)) {
+            return $host !== '';
         }
 
-        return true;
+        if ($host !== '[::1]' && preg_match('/^[a-z0-9.-]+\z/i', $host) !== 1) {
+            return false;
+        }
+
+        // Plain http only to the user's own machine, everything remote must be https.
+        return $parts['scheme'] === 'https' || static::isLoopback($redirectUri);
     }
 
     public static function getAllowedSchemes(): array

@@ -152,7 +152,7 @@ class OAuthController extends Controller
             'code' => 'required|string',
             'redirect_uri' => 'required|string|max:'.ClientValidator::REDIRECT_URI_MAX_LENGTH,
             'client_id' => 'required|string',
-            'code_verifier' => ['required', 'string', 'regex:/^[A-Za-z0-9\-._~]{43,128}$/'],
+            'code_verifier' => ['required', 'string', 'regex:'.PkceValidator::VERIFIER_PATTERN],
         ]);
 
         $codeData = AuthorizationCode::consume($validated['code']);
@@ -190,9 +190,9 @@ class OAuthController extends Controller
             'client_id' => 'required|string',
             'redirect_uri' => 'required|string|max:'.ClientValidator::REDIRECT_URI_MAX_LENGTH,
             'response_type' => 'required|in:code',
-            'code_challenge' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{43}$/'],
+            'code_challenge' => ['required', 'string', 'regex:'.PkceValidator::CHALLENGE_PATTERN],
             'code_challenge_method' => 'required|in:S256',
-            'state' => 'nullable|string|max:512',
+            'state' => 'nullable|string|max:2048',
         ]);
 
         // Browsers get a page, never a redirect: not back to the referrer, and never to a
