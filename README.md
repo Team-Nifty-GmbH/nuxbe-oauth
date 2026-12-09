@@ -12,6 +12,8 @@ composer require team-nifty-gmbh/nuxbe-oauth
 
 The service provider is discovered automatically. The user model needs Sanctum's `HasApiTokens` trait, and the app needs a route named `login`.
 
+The package registers `/oauth/authorize`, `/oauth/token` and `/oauth/register`, the same paths Laravel Passport uses, so it cannot run next to Passport. Older versions of the private nuxbe-ai package ship their own copy of these routes and of the login listener; drop that copy in the same release that requires this package.
+
 ## Endpoints
 
 | Method | Path | Purpose |
@@ -55,17 +57,23 @@ POST /oauth/token
 
 The token is a Sanctum personal access token of the user with the abilities `['*']`. It is named `oauth: <client_name>`, or `mcp-oauth` when the client registered no name.
 
-Codes are valid for five minutes, can be used once and are bound to the client ID, the redirect URI and the PKCE challenge. A failed exchange uses the code up.
+Codes are valid for five minutes, can be used once (also under concurrent requests) and are bound to the client ID, the redirect URI and the PKCE challenge. A failed exchange uses the code up. The `code_challenge` must be 43 base64url characters, the `code_verifier` 43 to 128 characters of `A-Z a-z 0-9 - . _ ~` (RFC 7636). The token response carries `Cache-Control: no-store`.
+
+### Redirect URIs
+
+Only URIs that every parser reads the same way are accepted, at registration and on every authorization request: at most 2048 characters, no backslash, whitespace, control characters, userinfo or fragment, and for `http`/`https` a host made of letters, digits, dots and hyphens, or `[::1]`. Every entry of `redirect_uris` is checked.
 
 ## When the user is asked
 
 A logged in user is only sent straight back to the client when the redirect URI points to their own machine: `http` with the host `127.0.0.1`, `[::1]` or `localhost`. Only the app listening on that port can receive the code.
 
-Every other redirect URI (`https`, other `http` hosts, custom schemes) shows a consent screen first. It names the target host in large type, the full redirect URI, the client name the app registered (marked as self declared), the account and the instance, and warns that the app gets a token with all of the user's rights. Allow posts the form back to `POST /oauth/authorize`, which validates the request again and checks the CSRF token before it issues a code. Deny sends the user back with `error=access_denied` and the `state`. A `GET` never issues a code for such a redirect, so a link alone cannot take a token.
+Every other redirect URI (`https`, other `http` hosts, custom schemes) shows a consent screen first. It names the target host in large type, the full redirect URI, the client name the app registered (marked as self declared; control characters stripped, at most 60 characters, the first registration of a client ID wins), the account and the instance, and warns that the app gets a token with all of the user's rights. Allow posts the form back to `POST /oauth/authorize`, which validates the request again and checks the CSRF token before it issues a code. Deny sends the user back with `error=access_denied` and the `state`. A `GET` never issues a code for such a redirect, so a link alone cannot take a token.
 
-A request with an unknown scheme or a client ID that does not belong to the redirect URI is answered with `400 {"error": "invalid_request"}` and never redirected.
+An invalid request (malformed parameters, an unknown scheme, a client ID that does not belong to the redirect URI) is answered with a `400` error page and never redirected, neither to the redirect URI nor back to the referrer.
 
-A user who is not logged in is sent to the `login` route. The request is kept in the session and becomes `url.intended` on the `Login` event, so a login screen that redirects to the intended URL (as Flux ERP does) continues the authorization afterwards.
+The browser login is read from the session guard in `nuxbe-oauth.guard` (default `web`), never from the app's default guard, so a bearer token cannot be traded for a new token.
+
+A user who is not logged in is sent to the `login` route, also when the consent form is posted after the login ended. The request is kept in the session for ten minutes and becomes `url.intended` on the `Login` event, so a login screen that redirects to the intended URL (as Flux ERP does) continues the authorization afterwards.
 
 The consent screen is a standalone Blade view, `nuxbe-oauth::consent`. Its texts go through `__()`, and it can be replaced by publishing a view to `resources/views/vendor/nuxbe-oauth/consent.blade.php`.
 
@@ -78,6 +86,7 @@ php artisan vendor:publish --tag=nuxbe-oauth-config
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `custom_schemes` | `['claude', 'cursor', 'vscode', 'obsidian']` | URL schemes a client may register besides `http` and `https` |
+| `guard` | `web` | Session guard that holds the browser login |
 
 ## Testing
 

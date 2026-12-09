@@ -67,7 +67,6 @@ test('non loopback redirect shows consent and issues no code on GET', function (
     'https' => ['https://app.example.com/callback', 'https://app.example.com'],
     'custom scheme' => ['claude://oauth/callback', 'claude://oauth'],
     'remote http' => ['http://127.0.0.1.example.com/callback', 'http://127.0.0.1.example.com'],
-    'userinfo trick' => ['http://127.0.0.1@example.com/callback', 'http://example.com'],
 ]);
 
 test('consent shows the registered client name', function (): void {
@@ -97,9 +96,12 @@ test('deny redirects with access_denied and state', function (): void {
     $response->assertRedirect($redirectUri.'&error=access_denied&state=xyz');
 });
 
-test('approve needs a logged in user', function (): void {
-    $this->post('/oauth/authorize', authorizeParams('https://app.example.com/callback', ['decision' => 'allow']))
-        ->assertUnauthorized();
+test('approve without a login keeps the request and goes to login', function (): void {
+    $params = authorizeParams('https://app.example.com/callback');
+
+    $this->post('/oauth/authorize', [...$params, 'decision' => 'allow'])->assertRedirect(route('login'));
+
+    expect(session('oauth_pending'))->toBe($params);
 });
 
 test('approve needs a csrf token', function (): void {
@@ -115,13 +117,13 @@ test('approve validates the client again', function (): void {
 
     $this->actingAs($this->user)->post('/oauth/authorize', $params)
         ->assertStatus(400)
-        ->assertJsonPath('error', 'invalid_request');
+        ->assertSee('Invalid client_id or redirect_uri.');
 });
 
 test('mismatched client id or disallowed scheme is refused without redirecting', function (array $params): void {
     $response = $this->actingAs($this->user)->get('/oauth/authorize?'.http_build_query($params));
 
-    $response->assertStatus(400)->assertJsonPath('error', 'invalid_request');
+    $response->assertStatus(400)->assertSee('invalid_request');
     expect($response->headers->get('Location'))->toBeNull();
 })->with([
     'client id of another uri' => [authorizeParams('http://127.0.0.1:1/callback', ['redirect_uri' => 'https://evil.example.com/callback'])],
@@ -138,4 +140,84 @@ test('guest is sent to login and resumes after login', function (): void {
 
     expect(session('url.intended'))->toBe('/oauth/authorize?'.http_build_query($params))
         ->and(session()->has('oauth_pending'))->toBeFalse();
+});
+
+test('redirect uris that parsers read differently are refused', function (string $redirectUri): void {
+    $response = $this->actingAs($this->user)->get('/oauth/authorize?'.http_build_query(authorizeParams($redirectUri)));
+
+    $response->assertStatus(400)->assertSee('invalid_request');
+    expect($response->headers->get('Location'))->toBeNull();
+})->with([
+    'backslash userinfo to loopback' => 'http://evil.com\@127.0.0.1/cb',
+    'backslash userinfo to localhost' => 'http://evil.com\@localhost:8080/',
+    'backslash userinfo on consent' => 'https://evil.com\@accounts.example.com/cb',
+    'userinfo' => 'https://user:pass@example.com/cb',
+    'userinfo to remote' => 'http://127.0.0.1@example.com/cb',
+    'fragment' => 'http://127.0.0.1:8080/cb#x',
+    'space' => 'http://127.0.0.1:8080/c b',
+    'tab' => "http://127.0.0.1:8080/\tcb",
+    'newline' => "https://example.com/cb\n",
+    'odd host' => 'https://exa_mple.com/cb',
+    'no host' => 'http:///cb',
+    'too long' => 'https://example.com/'.str_repeat('a', 2048),
+]);
+
+test('backslash bypass does not yield a token', function (): void {
+    $redirectUri = 'http://evil.com\@127.0.0.1/cb';
+
+    $location = $this->actingAs($this->user)
+        ->get('/oauth/authorize?'.http_build_query(authorizeParams($redirectUri)))
+        ->headers->get('Location');
+
+    expect($location)->toBeNull()
+        ->and($this->user->tokens()->count())->toBe(0);
+});
+
+test('a bearer token on a host whose default guard accepts tokens gets no code', function (): void {
+    config(['auth.defaults.guard' => 'sanctum']);
+    $token = $this->user->createToken('existing', ['*'])->plainTextToken;
+
+    $response = $this->withToken($token)
+        ->get('/oauth/authorize?'.http_build_query(authorizeParams('http://127.0.0.1:53682/callback')));
+
+    $response->assertRedirect(route('login'));
+    expect($response->headers->get('Location'))->not->toContain('code=');
+
+    $this->withToken($token)
+        ->post('/oauth/authorize', authorizeParams('https://app.example.com/callback', ['decision' => 'allow']))
+        ->assertRedirect(route('login'));
+});
+
+test('malformed parameters render an error page instead of redirecting', function (array $overrides): void {
+    $response = $this->actingAs($this->user)
+        ->from('https://elsewhere.example.com/')
+        ->get('/oauth/authorize?'.http_build_query(authorizeParams('http://127.0.0.1:53682/callback', $overrides)));
+
+    $response->assertStatus(400)->assertSee('invalid_request')->assertHeader('X-Frame-Options', 'DENY');
+    expect($response->headers->get('Location'))->toBeNull();
+})->with([
+    'challenge too short' => [['code_challenge' => 'abc']],
+    'challenge with padding' => [['code_challenge' => str_repeat('a', 42).'=']],
+    'plain method' => [['code_challenge_method' => 'plain']],
+    'token response type' => [['response_type' => 'token']],
+    'state too long' => [['state' => str_repeat('s', 513)]],
+    'missing client' => [['client_id' => null]],
+]);
+
+test('a stale pending request is dropped at login', function (): void {
+    $this->get('/oauth/authorize?'.http_build_query(authorizeParams('http://127.0.0.1:53682/callback')));
+
+    $this->travel(11)->minutes();
+    event(new Login('web', $this->user, false));
+
+    expect(session()->has('url.intended'))->toBeFalse()
+        ->and(session()->has('oauth_pending'))->toBeFalse();
+});
+
+test('a logged in authorize clears an older pending request', function (): void {
+    session(['oauth_pending' => ['client_id' => 'x'], 'oauth_pending_at' => time()]);
+
+    $this->actingAs($this->user)->get('/oauth/authorize?'.http_build_query(authorizeParams('http://127.0.0.1:53682/callback')));
+
+    expect(session()->has('oauth_pending'))->toBeFalse();
 });

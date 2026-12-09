@@ -37,6 +37,11 @@ class AuthorizationCode
      */
     public static function consume(string $code): ?array
     {
+        // Cache::add is atomic, so of two concurrent requests with the same code only one gets past here.
+        if (! Cache::add(self::CACHE_PREFIX.'used:'.$code, true, now()->addMinutes(self::TTL_MINUTES))) {
+            return null;
+        }
+
         $data = Cache::pull(self::CACHE_PREFIX.$code);
 
         if (! $data) {

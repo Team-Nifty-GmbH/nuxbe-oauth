@@ -22,11 +22,11 @@ class NuxbeOAuthServiceProvider extends ServiceProvider
             __DIR__.'/../config/nuxbe-oauth.php' => config_path('nuxbe-oauth.php'),
         ], 'nuxbe-oauth-config');
 
-        // An authorization request that hit the login page continues once the user is logged in:
+        // An authorization request (at most ten minutes old) that hit the login page continues once the user is logged in:
         // the login screen sends the user to url.intended.
         Event::listen(Login::class, function (): void {
-            if (session()->has('oauth_pending')) {
-                session()->put('url.intended', '/oauth/authorize?'.http_build_query(session()->pull('oauth_pending')));
+            if ($params = PendingRequest::pull()) {
+                session()->put('url.intended', '/oauth/authorize?'.http_build_query($params));
             }
         });
     }
