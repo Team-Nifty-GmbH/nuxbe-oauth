@@ -48,6 +48,11 @@ class OAuthController extends Controller
 
         try {
             $uses = app('router')->getRoutes()->match(Request::create('/'.$path, 'POST'))->getAction('uses');
+
+            // With cached routes the closure is a serialized string.
+            if (is_string($uses) && str_contains($uses, 'SerializableClosure')) {
+                $uses = unserialize($uses)->getClosure();
+            }
         } catch (Throwable) {
             return null;
         }

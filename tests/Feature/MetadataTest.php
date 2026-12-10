@@ -60,3 +60,16 @@ test('protected resource metadata names the mcp server behind the path', functio
         ->assertOk()
         ->assertJsonMissingPath('resource_name');
 });
+
+test('protected resource metadata names the mcp server with cached routes', function (): void {
+    Mcp::web('/nuxbe-mcp/seo', SeoServer::class);
+
+    // route:cache stores the route closure of Mcp::web() as a serialized string.
+    foreach (app('router')->getRoutes() as $route) {
+        $route->prepareForSerialization();
+    }
+
+    $this->getJson('/.well-known/oauth-protected-resource/nuxbe-mcp/seo')
+        ->assertOk()
+        ->assertJsonPath('resource_name', 'Nuxbe SEO');
+});
