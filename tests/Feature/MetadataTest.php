@@ -1,5 +1,8 @@
 <?php
 
+use Laravel\Mcp\Facades\Mcp;
+use TeamNiftyGmbH\NuxbeOAuth\Tests\Fixtures\SeoServer;
+
 test('authorization server metadata lists the endpoints', function (string $path, string $issuer): void {
     $this->getJson($path)
         ->assertOk()
@@ -44,3 +47,16 @@ test('metadata is not served for paths outside the mcp servers', function (strin
     '/.well-known/oauth-authorization-server/oidc',
     '/.well-known/oauth-protected-resource/oidc',
 ]);
+
+test('protected resource metadata names the mcp server behind the path', function (): void {
+    Mcp::web('/nuxbe-mcp/seo', SeoServer::class);
+
+    $this->getJson('/.well-known/oauth-protected-resource/nuxbe-mcp/seo')
+        ->assertOk()
+        ->assertJsonPath('resource', url('/nuxbe-mcp/seo'))
+        ->assertJsonPath('resource_name', 'Nuxbe SEO');
+
+    $this->getJson('/.well-known/oauth-protected-resource/nuxbe-mcp/unknown')
+        ->assertOk()
+        ->assertJsonMissingPath('resource_name');
+});
