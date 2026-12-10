@@ -2,6 +2,7 @@
 
 namespace TeamNiftyGmbH\NuxbeOAuth\Http;
 
+use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
@@ -10,10 +11,13 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Validator;
+use ReflectionFunction;
+use ReflectionProperty;
 use TeamNiftyGmbH\NuxbeOAuth\AuthorizationCode;
 use TeamNiftyGmbH\NuxbeOAuth\ClientValidator;
 use TeamNiftyGmbH\NuxbeOAuth\PendingRequest;
 use TeamNiftyGmbH\NuxbeOAuth\PkceValidator;
+use Throwable;
 
 class OAuthController extends Controller
 {
@@ -27,7 +31,39 @@ class OAuthController extends Controller
             'authorization_servers' => [url('/'.$path)],
             'scopes_supported' => ['mcp:use'],
             'bearer_methods_supported' => ['header'],
+            ...(($name = $this->resourceName($path)) ? ['resource_name' => $name] : []),
         ]);
+    }
+
+    /**
+     * Display name of the MCP server registered at the path, taken from its $name without the
+     * trailing " Server" ("Nuxbe SEO Server" becomes "Nuxbe SEO"). Clients such as Claude offer
+     * it as the connector name instead of one derived from the domain.
+     */
+    protected function resourceName(?string $path): ?string
+    {
+        if (! $path) {
+            return null;
+        }
+
+        try {
+            $uses = app('router')->getRoutes()->match(Request::create('/'.$path, 'POST'))->getAction('uses');
+        } catch (Throwable) {
+            return null;
+        }
+
+        // laravel/mcp keeps the server class only inside the route closure of Mcp::web().
+        $serverClass = $uses instanceof Closure
+            ? ((new ReflectionFunction($uses))->getStaticVariables()['serverClass'] ?? null)
+            : null;
+
+        if (! is_string($serverClass) || ! property_exists($serverClass, 'name')) {
+            return null;
+        }
+
+        $name = (new ReflectionProperty($serverClass, 'name'))->getDefaultValue();
+
+        return is_string($name) && $name !== '' ? preg_replace('/\s+Server$/', '', $name) : null;
     }
 
     /**
